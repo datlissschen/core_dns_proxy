@@ -1,0 +1,14 @@
+[project]
+name = "core-dns-proxy"
+version = "0.1.0"
+description = "A simple DNS proxy"
+readme = "README.md"
+authors = [
+    { name = "Daniel Ziegler", email = "danielziegler.1@gmx.de" },
+    { name = "Lisa Natterer", email = "" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "dnslib>=0.9.26",
+]
+
