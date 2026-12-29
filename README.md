@@ -11,3 +11,5 @@ Um die Test laufen zu lassen werden folgende Befehle verwendet:
 Führe folgenden Befehl im Terminal aus um den DNS-Proxy zu aktivieren.
 
 ``uv run python src/main.py``
+
+Um ihn zu deaktivieren benutze die Kombination ``Strg+C``
