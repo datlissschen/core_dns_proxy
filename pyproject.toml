@@ -14,3 +14,8 @@ dependencies = [
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["test"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
