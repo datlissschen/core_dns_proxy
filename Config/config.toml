@@ -9,7 +9,7 @@ level = "INFO"           # DEBUG shows every step of the chain
 
 [chain]
 # Order of the handlers after the entry handler. Remove a name to switch the handler off.
-handlers = ["upstream"]
+handlers = ["local_zone", upstream"]
 
 [upstream]
 servers = ["8.8.8.8", "1.1.1.1"]   # order
