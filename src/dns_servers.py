@@ -1,15 +1,20 @@
 import os
 import socket
 import socketserver
-
+import logging
 import dnslib.server
 
+logger = logging.getLogger("DNSServer")
 
-class UDPServerV4(socketserver.ThreadingUDPServer):
+class LogErrorsMixin:
+    def handle_error(self, request, client_address)-> None:
+        logger.exception("Request from %s failed", client_address[0])
+
+class UDPServerV4(LogErrorsMixin, socketserver.ThreadingUDPServer):
     daemon_threads = True  # Open requests must not block the shutdown
 
 
-class TCPServerV4(socketserver.ThreadingTCPServer):
+class TCPServerV4(LogErrorsMixin, socketserver.ThreadingTCPServer):
     daemon_threads = True
     # Linux needs this for quick restart. On Windows it would allow two programs on the same port.
     allow_reuse_address = os.name != "nt"
@@ -49,9 +54,9 @@ class DNSServerGroup:
 
     def _start_pair(self, family: str, address: str, udp_class: type, tcp_class: type) -> None:
         """Starts UDP and TCP for one address. If one of them fails, none of the two is started."""
-        udp = dnslib.server.DNSServer(self.resolver, address=address, port=self.port, server=udp_class)
+        udp = self._create_server(address, udp_class)
         try:
-            tcp = dnslib.server.DNSServer(self.resolver, address=address, port=self.port, server=tcp_class)
+            tcp = self._create_server(address, tcp_class)
         except OSError:
             udp.server.server_close()
             raise
@@ -59,7 +64,12 @@ class DNSServerGroup:
         for protocol, server in (("UDP", udp), ("TCP", tcp)):
             server.start_thread()
             self.servers[f"{family}/{protocol}"] = server
-            print(f"DNS server started on {family}/{protocol} [{address}]:{self.port}")
+            logger.info("Started on %s/%s [%s]:%d", family, protocol, address, self.port)
+
+    def _create_server(self, address: str, server_class: type) -> dnslib.server.DNSServer:
+        # The handlers log requests themselves, dnslib only reports broken packets
+        dns_logger = dnslib.server.DNSLogger("error", prefix=False, logf=logger.warning)
+        return dnslib.server.DNSServer(self.resolver, address=address, port=self.port, logger=dns_logger, server=server_class)
 
     def failed_servers(self) -> list[str]:
         return [name for name, server in self.servers.items() if not server.isAlive()]

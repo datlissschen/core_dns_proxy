@@ -4,16 +4,22 @@ import time
 import dnslib
 import sys
 import dnslib.server
+import logging
+from pathlib import Path
 
 from dns_servers import DNSServerGroup
 from handler.UpstreamHandler import UpstreamHandler
 from handler.AbstractDNSHandler import AbstractDNSHandler
 from handler.EntryDNSHandler import EntryDNSHandler
+from chain import build_handler_chain
+from config import DEFAULT_CONFIG, DEFAULT_CONFIG_PATH, load_config, ConfigError
 
 DNS_PORT = 5300 # 5300 for dev, 53 for irl
 DNS_IPV4_ADDRESS = "0.0.0.0"
 DNS_IPV6_ADDRESS = "::"
 ENABLE_IPV6 = True
+
+logger = logging.getLogger("Main")
 
 class CustomDNSResolver(dnslib.server.BaseResolver):
 
@@ -35,40 +41,45 @@ class CustomDNSResolver(dnslib.server.BaseResolver):
         return 512  # Limit for clients without EDNS
 
 
-def build_handler_chain() -> AbstractDNSHandler:
-    entry_handler = EntryDNSHandler()
-    entry_handler.next_handler = UpstreamHandler()  # UpstreamHandler is the next handler in the chain for now
-    return entry_handler
+def main(config_path: Path = DEFAULT_CONFIG_PATH) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s [%(name)s] %(message)s")
 
+    try:
+        config = load_config(config_path)
+        entry_handler = build_handler_chain(config)
+    except ConfigError as error:
+        logger.error("Invalid configuration: %s", error)
+        return 1
 
-def main() -> int:
-    print("Starting DNS server...")
-    servers = DNSServerGroup(CustomDNSResolver(build_handler_chain()), DNS_PORT)
+    logging.getLogger().setLevel(config.logging.level)
+    logger.info("Active handlers: %s", " -> ".join(["entry", *config.chain.handlers]))
+    servers = DNSServerGroup(CustomDNSResolver(entry_handler), config.server.port)
 
     try:
         try:
-            servers.start_ipv4(DNS_IPV4_ADDRESS)
+            servers.start_ipv4(config.server.ipv4_address)
         except OSError as error:
-            print(f"Could not start on IPv4, port {DNS_PORT}: {error}")
+            logger.error("Could not start on IPv4, port %d: %s", config.server.port, error)
             return 1
 
-        if ENABLE_IPV6:
+        if config.server.enable_ipv6:
             try:
-                servers.start_ipv6(DNS_IPV6_ADDRESS)
+                servers.start_ipv6(config.server.ipv6_address)
             except OSError as error:
-                print(f"IPv6 is not available, continuing with IPv4 only: {error}")
+                logger.warning("IPv6 is not available, continuing with IPv4 only: %s", error)
 
         while not servers.failed_servers():
             time.sleep(1)  # Keep the main thread alive to allow DNS server threads to run
 
-        print(f"Server failed: {', '.join(servers.failed_servers())}")
+        logger.error("Server failed: %s", ", ".join(servers.failed_servers()))
         return 1
     except KeyboardInterrupt:
         return 0
     finally:
         servers.stop()
-        print("\nDNS servers stopped.")
+        logger.info("DNS servers stopped")
 
 
 if __name__ == "__main__":
     sys.exit(main())
+
