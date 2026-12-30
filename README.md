@@ -12,4 +12,6 @@ Führe folgenden Befehl im Terminal aus um den DNS-Proxy zu aktivieren.
 
 ``uv run python src/main.py``
 
-Um ihn zu deaktivieren benutze die Kombination ``Strg+C``
+Um ihn zu deaktivieren benutze die Kombination ``Strg+C``.
+
+Während des laufens kann dieser zudem manuell getestet werden. Hierbei sollte in ienem separaten Terminal folgender Befehl ``nslookup example.com 127.0.0.1`` eingegeben werden.
