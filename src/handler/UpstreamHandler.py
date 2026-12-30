@@ -3,7 +3,7 @@ import secrets
 import socket
 import struct
 import time
-
+import logging
 from handler.AbstractDNSHandler import AbstractDNSHandler
 
 class UpstreamHandler(AbstractDNSHandler):
@@ -24,16 +24,16 @@ class UpstreamHandler(AbstractDNSHandler):
             try:
                 response = self._query(request, upstream)
             except (OSError, dnslib.DNSError) as error:  # OSError includes timeouts
-                print(f"[UpstreamHandler] {upstream} failed: {error!r}")
+                self.logger.warning("%s failed: %r", upstream, error)
                 continue
 
             response.header.id = request.header.id  # The client expects its own ID
             if response.header.rcode in (dnslib.RCODE.SERVFAIL, dnslib.RCODE.REFUSED):
-                print(f"[UpstreamHandler] {upstream} returned {dnslib.RCODE[response.header.rcode]}")
+                self.logger.warning("%s returned %s", upstream, dnslib.RCODE[response.header.rcode])
                 failed_response = response
                 continue
 
-            print(f"[UpstreamHandler] {upstream} answered: {dnslib.RCODE[response.header.rcode]}, {len(response.rr)} records")
+            self.logger.debug("%s answered: %s, %d records", upstream, dnslib.RCODE[response.header.rcode], len(response.rr))
             return response
 
         if failed_response is not None:
@@ -50,7 +50,7 @@ class UpstreamHandler(AbstractDNSHandler):
 
         response = self._query_udp(request, query_id, data, upstream)
         if response.header.tc:
-            print(f"[UpstreamHandler] Response from {upstream} was truncated, retrying over TCP")
+            self.logger.debug("Response from %s was truncated, retrying over TCP", upstream)
             response = self._query_tcp(request, query_id, data, upstream)
         return response
 
@@ -69,7 +69,7 @@ class UpstreamHandler(AbstractDNSHandler):
                     continue  # Ignore broken packets and keep waiting
                 if self._is_matching(request, query_id, response):
                     return response
-                print(f"[UpstreamHandler] Ignored a response from {upstream} that does not match the request")
+                self.logger.warning("Ignored a response from %s that does not match the request", upstream)
         raise TimeoutError("timed out")
 
     def _query_tcp(self, request: dnslib.DNSRecord, query_id: int, data: bytes, upstream: str) -> dnslib.DNSRecord:
