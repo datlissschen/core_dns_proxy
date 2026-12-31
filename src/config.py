@@ -2,10 +2,12 @@ import ipaddress
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
+import re
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "Config" / "config.toml"
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 
+LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")  # One part of domain name
 
 class ConfigError(Exception):
     """The configuration file is missing or contains invalid values."""
@@ -28,6 +30,12 @@ class LoggingConfig:
 class ChainConfig:
     handlers: list[str] = field(default_factory=lambda: ["upstream"])
 
+@dataclass(frozen=True)
+class LocalZoneConfig:
+    name: str = "home.arpa"
+    ttl: int = 300
+    hosts: dict[str, list[str]] = field(default_factory=dict)
+    aliases: dict[str, str] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class UpstreamConfig:
@@ -40,6 +48,7 @@ class Config:
     server: ServerConfig = field(default_factory=ServerConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     chain: ChainConfig = field(default_factory=ChainConfig)
+    local_zone: LocalZoneConfig = field(default_factory=LocalZoneConfig)
     upstream: UpstreamConfig = field(default_factory=UpstreamConfig)
 
 
@@ -89,6 +98,8 @@ def _validate(config: Config) -> None:
 
     if config.logging.level not in LOG_LEVELS:
         raise ConfigError(f"logging.level must be one of {', '.join(LOG_LEVELS)}")
+    
+    _validate_local_zone(config.local_zone)
 
     if not config.upstream.servers:
         raise ConfigError("upstream.servers must contain at least one address")
@@ -98,8 +109,31 @@ def _validate(config: Config) -> None:
         raise ConfigError("upstream.timeout must be greater than 0 and at most 60")
 
 
+def _validate_local_zone(zone: LocalZoneConfig) -> None:
+    if not all(LABEL.fullmatch(label) for label in zone.name.split(".")):
+        raise ConfigError(f"local_zone.name: {zone.name!r} is not a valid lowercase domain name")
+    if not 1 <= zone.ttl <= 86400:
+        raise ConfigError("local_zone.ttl must be between 1 and 86400")
+
+    for name in [*zone.hosts, *zone.aliases]:
+        if not LABEL.fullmatch(name):
+            raise ConfigError(f"local_zone: {name!r} is not valid, use only a-z, 0-9 and '-', without the zone name")
+    for host, addresses in zone.hosts.items():
+        if not isinstance(addresses, list) or not addresses:
+            raise ConfigError(f"local_zone.hosts.{host} must be a list of IP addresses")
+        for address in addresses:
+            _check_address(f"local_zone.hosts.{host}", address)
+    for alias, host in zone.aliases.items():
+        if alias in zone.hosts:
+            raise ConfigError(f"local_zone.aliases.{alias} already exists as a host")
+        if not isinstance(host, str) or host not in zone.hosts:
+            raise ConfigError(f"local_zone.aliases.{alias} must point to a name from local_zone.hosts")
+
+
 def _check_address(key: str, value: str, version: int | None = None) -> None:
     try:
+        if not isinstance(value, str) or "%" in value:  # "%" would be a network interface, e.g. fe80::1%3
+            raise ValueError(value)
         address = ipaddress.ip_address(value)
     except ValueError as error:
         raise ConfigError(f"{key}: {value!r} is not an IP address") from error
