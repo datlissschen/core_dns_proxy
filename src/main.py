@@ -12,7 +12,7 @@ from handler.UpstreamHandler import UpstreamHandler
 from handler.AbstractDNSHandler import AbstractDNSHandler
 from handler.EntryDNSHandler import EntryDNSHandler
 from chain import build_handler_chain
-from config import DEFAULT_CONFIG, DEFAULT_CONFIG_PATH, load_config, ConfigError
+from config import DEFAULT_CONFIG_PATH, load_config, ConfigError
 
 DNS_PORT = 5300 # 5300 for dev, 53 for irl
 DNS_IPV4_ADDRESS = "0.0.0.0"

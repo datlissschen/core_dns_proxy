@@ -9,7 +9,18 @@ level = "INFO"           # DEBUG shows every step of the chain
 
 [chain]
 # Order of the handlers after the entry handler. Remove a name to switch the handler off.
-handlers = ["upstream"]
+handlers = ["local_zone", "upstream"]
+
+[local_zone]
+name = "home.arpa"
+ttl = 300                # Seconds a client may remember answer
+
+[local_zone.hosts]       # nas = nas.home.arpa, IPv4 and IPv6 addresses are possible
+router = ["192.168.178.1"]
+nas = ["192.168.178.20", "fd00::20"]
+
+[local_zone.aliases]     # Second name for a host from the list above
+media = "nas"
 
 [upstream]
 servers = ["8.8.8.8", "1.1.1.1"]   # order
