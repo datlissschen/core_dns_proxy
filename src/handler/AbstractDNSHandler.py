@@ -9,6 +9,12 @@ class AbstractDNSHandler:
     def logger(self) -> logging.Logger:
         return logging.getLogger(self.__class__.__name__)
 
+    def can_handle(self, request: dnslib.DNSRecord) -> bool:
+        """
+        Return True if this handler can handle the request, False otherwise.
+        """
+        raise NotImplementedError("Subclasses must implement this method.")
+
     def handle_request(self, request: dnslib.DNSRecord, client_address: tuple) -> dnslib.DNSRecord:
         """
         This function must not be overwritten by the handler implementations!
@@ -16,29 +22,27 @@ class AbstractDNSHandler:
         """
         question = f"{dnslib.QTYPE[request.q.qtype]} / {request.q.qname}"
 
-        # Current handler gets the first chance to answer
-        response = self._handle_request(request, client_address)
-        if response is not None:
+        if self.can_handle(request):
+            response = self._handle_request(request, client_address)
             self.logger.info("Answered: %s", question)
             return response
-
-        # End of the chain and nobody answered
-        if self.next_handler is None:
-            self.logger.warning("No handler answered: %s", question)
+        elif self.next_handler is not None:
+            # Pass the request on to the next handler
+            self.logger.debug("Forwarding to %s: %s", self.next_handler.__class__.__name__, question)
+            response = self.next_handler.handle_request(request, client_address)
+            self._on_response(request, response)
+            return response
+        else:
+            # Request is stuck in the chain, as the current handler cannot handle it and there is no next handler to forward it to
+            self.logger.warning("No handler can handle the request: %s", question)
             reply = request.reply()
             reply.header.rcode = dnslib.RCODE.SERVFAIL
             return reply
 
-        # Pass the request on to the next handler
-        self.logger.debug("Forwarding to %s: %s", self.next_handler.__class__.__name__, question)
-        response = self.next_handler.handle_request(request, client_address)
-        self._on_response(request, response)
-        return response
-
-    def _handle_request(self, request: dnslib.DNSRecord, client_address: tuple) -> dnslib.DNSRecord | None:
+    def _handle_request(self, request: dnslib.DNSRecord, client_address: tuple) -> dnslib.DNSRecord:
         """
         This function should not be called outside of a handler class!
-        Return a response to answer the request, or None to pass it on to the next handler.
+        Return a response to answer the request.
         """
         raise NotImplementedError("Subclasses must implement this method.")
 
