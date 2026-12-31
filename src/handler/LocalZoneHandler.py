@@ -2,7 +2,7 @@ import ipaddress
 
 import dnslib
 from handler.AbstractDNSHandler import AbstractDNSHandler
-
+from typing import cast
 
 class LocalZoneHandler(AbstractDNSHandler):
     """
@@ -24,23 +24,13 @@ class LocalZoneHandler(AbstractDNSHandler):
         for alias, host in aliases.items():
             self._add(f"{alias}.{zone}", dnslib.QTYPE.CNAME, dnslib.CNAME(f"{host}.{zone}"))
 
-    def can_handle(self, request: dnslib.DNSRecord) -> bool:
+    def _can_handle(self, request: dnslib.DNSRecord) -> bool:
         domain_name = str(request.q.qname).lower().rstrip(".")
         in_zone = domain_name == self.zone or domain_name.endswith(f".{self.zone}")
         self.logger.debug("Checking if %s can handle %s: in_zone=%s, records=%s", self.__class__.__name__, domain_name, in_zone, self.records)
-        return in_zone
-
-    def _add_address(self, name: str, address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
-        if address.version == 4:
-            self._add(name, dnslib.QTYPE.A, dnslib.A(str(address)))
-        else:
-            self._add(name, dnslib.QTYPE.AAAA, dnslib.AAAA(str(address)))
-        # reverse_pointer: 192.168.178.20 -> 20.178.168.192.in-addr.arpa
-        self._add(address.reverse_pointer, dnslib.QTYPE.PTR, dnslib.PTR(name))
-
-    def _add(self, name: str, record_type: int, value: dnslib.RD) -> None:
-        self.records.setdefault(name, {}).setdefault(record_type, []).append(value)
-
+        # "domain_name in self.records" is needed for PTR records, which are not in the zone but are added as reverse pointers
+        return in_zone or domain_name in self.records
+    
     def _handle_request(self, request: dnslib.DNSRecord, client_address: tuple) -> dnslib.DNSRecord:
         domain_name = str(request.q.qname).lower().rstrip(".")
         self.logger.debug("_handle_request for %s: %s / %s", domain_name, dnslib.QTYPE[request.q.qtype], request.q.qname)
@@ -55,6 +45,18 @@ class LocalZoneHandler(AbstractDNSHandler):
 
         return reply
 
+    def _add_address(self, name: str, address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+        if address.version == 4:
+            self._add(name, dnslib.QTYPE.A, dnslib.A(str(address)))
+        else:
+            self._add(name, dnslib.QTYPE.AAAA, dnslib.AAAA(str(address)))
+        # reverse_pointer: 192.168.178.20 -> 20.178.168.192.in-addr.arpa
+        self.logger.debug("Adding reverse pointer for %s: %s", name, address.reverse_pointer)
+        self._add(address.reverse_pointer, dnslib.QTYPE.PTR, dnslib.PTR(name))
+
+    def _add(self, name: str, record_type: int, value: dnslib.RD) -> None:
+        self.records.setdefault(name, {}).setdefault(record_type, []).append(value)
+
     def _add_answers(self, reply: dnslib.DNSRecord, domain_name: str, record_type: int) -> None:
         records = self.records[domain_name]
         for record_value in records.get(record_type, []):
@@ -63,5 +65,6 @@ class LocalZoneHandler(AbstractDNSHandler):
         # An alias is answered together with the addresses of its target
         if record_type != dnslib.QTYPE.CNAME:
             for record_value in records.get(dnslib.QTYPE.CNAME, []):
-                reply.add_answer(dnslib.RR(domain_name, dnslib.QTYPE.CNAME, rdata=record_value, ttl=self.ttl))
-                self._add_answers(reply, str(record_value.label).rstrip("."), record_type)
+                cname_record = cast(dnslib.CNAME, record_value)
+                reply.add_answer(dnslib.RR(domain_name, dnslib.QTYPE.CNAME, rdata=cname_record, ttl=self.ttl))
+                self._add_answers(reply, str(cname_record.label).rstrip("."), record_type)
