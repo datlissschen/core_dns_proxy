@@ -12,7 +12,7 @@ level = "INFO"           # DEBUG shows every step of the chain
 handlers = ["local_zone", "upstream"]
 
 [local_zone]
-name = "home.arpa"
+name = "home.arpa"       # All local zone domains end with ".home.arpa"
 ttl = 300                # Seconds a client may remember answer
 
 [local_zone.hosts]       # nas = nas.home.arpa, IPv4 and IPv6 addresses are possible
