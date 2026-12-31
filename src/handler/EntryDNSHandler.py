@@ -11,6 +11,9 @@ class EntryDNSHandler(AbstractDNSHandler):
     def __init__(self):
         self.next_handler = None  # Placeholder for the next handler in the chain
 
-    def _handle_request(self, request: dnslib.DNSRecord, client_address: tuple) -> dnslib.DNSRecord | None:
+    def can_handle(self, request: dnslib.DNSRecord) -> bool:
+        return False  # Entry handler does not handle requests itself, it passes them on
+
+    def _handle_request(self, request: dnslib.DNSRecord, client_address: tuple) -> dnslib.DNSRecord:
         self.logger.info("Request from %s: %s / %s", client_address[0], dnslib.QTYPE[request.q.qtype], request.q.qname)
-        return None  # Entry handler never answers itself, always passes the request on
+        return dnslib.DNSRecord()

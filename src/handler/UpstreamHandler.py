@@ -17,6 +17,12 @@ class UpstreamHandler(AbstractDNSHandler):
         self.port = port
         self.timeout = timeout  # Seconds per upstream server and protocol
 
+    def can_handle(self, request: dnslib.DNSRecord) -> bool:
+        """
+        UpstreamHandler can handle any DNS request, as it forwards all requests to upstream servers.
+        """
+        return True
+
     def _handle_request(self, request: dnslib.DNSRecord, client_address: tuple) -> dnslib.DNSRecord:
         failed_response = None
 

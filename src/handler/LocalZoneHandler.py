@@ -24,6 +24,12 @@ class LocalZoneHandler(AbstractDNSHandler):
         for alias, host in aliases.items():
             self._add(f"{alias}.{zone}", dnslib.QTYPE.CNAME, dnslib.CNAME(f"{host}.{zone}"))
 
+    def can_handle(self, request: dnslib.DNSRecord) -> bool:
+        domain_name = str(request.q.qname).lower().rstrip(".")
+        in_zone = domain_name == self.zone or domain_name.endswith(f".{self.zone}")
+        self.logger.debug("Checking if %s can handle %s: in_zone=%s, records=%s", self.__class__.__name__, domain_name, in_zone, self.records)
+        return in_zone
+
     def _add_address(self, name: str, address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
         if address.version == 4:
             self._add(name, dnslib.QTYPE.A, dnslib.A(str(address)))
@@ -35,29 +41,27 @@ class LocalZoneHandler(AbstractDNSHandler):
     def _add(self, name: str, record_type: int, value: dnslib.RD) -> None:
         self.records.setdefault(name, {}).setdefault(record_type, []).append(value)
 
-    def _handle_request(self, request: dnslib.DNSRecord, client_address: tuple) -> dnslib.DNSRecord | None:
-        name = str(request.q.qname).lower().rstrip(".")
-        in_zone = name == self.zone or name.endswith(f".{self.zone}")
-        if not in_zone and name not in self.records:
-            return None  # Not our name, the next handler is responsible
-
+    def _handle_request(self, request: dnslib.DNSRecord, client_address: tuple) -> dnslib.DNSRecord:
+        domain_name = str(request.q.qname).lower().rstrip(".")
+        self.logger.debug("_handle_request for %s: %s / %s", domain_name, dnslib.QTYPE[request.q.qtype], request.q.qname)
         reply = request.reply()
-        if name not in self.records:
+        if domain_name not in self.records:
             reply.header.rcode = dnslib.RCODE.NXDOMAIN
         else:
-            self._add_answers(reply, name, request.q.qtype)
+            self._add_answers(reply, domain_name, request.q.qtype)
 
-        if in_zone and not any(record.rtype == request.q.qtype for record in reply.rr):
+        if not any(record.rtype == request.q.qtype for record in reply.rr):
             reply.add_auth(dnslib.RR(self.zone, dnslib.QTYPE.SOA, rdata=self.soa, ttl=self.ttl))
+
         return reply
 
-    def _add_answers(self, reply: dnslib.DNSRecord, name: str, record_type: int) -> None:
-        records = self.records[name]
-        for value in records.get(record_type, []):
-            reply.add_answer(dnslib.RR(name, record_type, rdata=value, ttl=self.ttl))
+    def _add_answers(self, reply: dnslib.DNSRecord, domain_name: str, record_type: int) -> None:
+        records = self.records[domain_name]
+        for record_value in records.get(record_type, []):
+            reply.add_answer(dnslib.RR(domain_name, record_type, rdata=record_value, ttl=self.ttl))
 
         # An alias is answered together with the addresses of its target
         if record_type != dnslib.QTYPE.CNAME:
-            for value in records.get(dnslib.QTYPE.CNAME, []):
-                reply.add_answer(dnslib.RR(name, dnslib.QTYPE.CNAME, rdata=value, ttl=self.ttl))
-                self._add_answers(reply, str(value.label).rstrip("."), record_type)
+            for record_value in records.get(dnslib.QTYPE.CNAME, []):
+                reply.add_answer(dnslib.RR(domain_name, dnslib.QTYPE.CNAME, rdata=record_value, ttl=self.ttl))
+                self._add_answers(reply, str(record_value.label).rstrip("."), record_type)
