@@ -60,7 +60,7 @@ def test_upstream_settings_reach_the_handler(load):
 
 def test_handler_can_be_switched_off(load):
     chain = build_handler_chain(load("[chain]\nhandlers = []"))
-    response = chain.handle_request(dnslib.DNSRecord.question("example.com"), ("127.0.0.1", 12345))
+    response = chain.process_request(dnslib.DNSRecord.question("example.com"), ("127.0.0.1", 12345))
     assert chain.next_handler is None
     assert response.header.rcode == dnslib.RCODE.SERVFAIL
 

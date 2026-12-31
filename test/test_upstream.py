@@ -7,6 +7,7 @@ import dnslib.server
 import pytest
 
 from dns_servers import DNSServerGroup
+from handler.AbstractDNSHandler import AbstractDNSHandler
 from handler.UpstreamHandler import UpstreamHandler
 from main import CustomDNSResolver
 
@@ -73,9 +74,10 @@ def fake_upstream():
         upstream.close()
 
 
-def ask(handler, name="example.com"):
+
+def ask(handler: AbstractDNSHandler, name="example.com") -> dnslib.DNSRecord:
     request = dnslib.DNSRecord.question(name)
-    response = handler.handle_request(request, CLIENT)
+    response = handler.process_request(request, CLIENT)
     assert response.header.id == request.header.id
     return response
 

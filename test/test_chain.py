@@ -14,10 +14,11 @@ class FakeHandler(AbstractDNSHandler):
         self.calls = 0
         self.seen_responses = []
 
-    def _handle_request(self, request, client_address):
+    def _can_handle(self, request: dnslib.DNSRecord) -> bool:
+        return self.ip is not None
+
+    def _handle_request(self, request, client_address) -> dnslib.DNSRecord:
         self.calls += 1
-        if self.ip is None:
-            return None
         reply = request.reply()
         reply.add_answer(dnslib.RR(request.q.qname, rdata=dnslib.A(self.ip), ttl=60))
         return reply
@@ -32,8 +33,8 @@ def build_chain(*handlers):
     return handlers[0]
 
 
-def ask(chain):
-    return chain.handle_request(dnslib.DNSRecord.question("example.com"), CLIENT)
+def ask(chain: AbstractDNSHandler) -> dnslib.DNSRecord:
+    return chain.process_request(dnslib.DNSRecord.question("example.com"), CLIENT)
 
 
 def test_middle_handler_answers_and_stops_the_chain():
@@ -47,7 +48,8 @@ def test_request_is_passed_on_and_response_is_reported_back():
     middle, last = FakeHandler(), FakeHandler("2.2.2.2")
     response = ask(build_chain(EntryDNSHandler(), middle, last))
     assert str(response.rr[0].rdata) == "2.2.2.2"
-    assert middle.calls == 1
+    assert middle.calls == 0 # The middle handler cannot answer, so it does not call _handle_request
+    assert last.calls == 1 # The last handler can answer, so it calls _handle_request
     assert middle.seen_responses == [response]
 
 

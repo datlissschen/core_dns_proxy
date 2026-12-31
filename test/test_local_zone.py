@@ -12,6 +12,9 @@ class UpstreamSpy(AbstractDNSHandler):
     def __init__(self):
         self.names = []
 
+    def _can_handle(self, request: dnslib.DNSRecord) -> bool:
+        return True
+
     def _handle_request(self, request, client_address):
         self.names.append(str(request.q.qname))
         return request.reply()
@@ -33,7 +36,7 @@ def ask(upstream):
 
     def ask_zone(name, record_type="A"):
         request = dnslib.DNSRecord.question(name, record_type)
-        response = zone.handle_request(request, ("127.0.0.1", 12345))
+        response = zone.process_request(request, ("127.0.0.1", 12345))
         return dnslib.DNSRecord.parse(response.pack())  # As the client would see it
 
     return ask_zone
