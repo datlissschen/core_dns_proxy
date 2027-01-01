@@ -9,7 +9,7 @@ level = "INFO"           # DEBUG shows every step of the chain
 
 [chain]
 # Order of the handlers after the entry handler. Remove a name to switch the handler off.
-handlers = ["local_zone", "upstream"]
+handlers = ["cache", "local_zone", "upstream"]
 
 [local_zone]
 name = "home.arpa"       # All local zone domains end with ".home.arpa"

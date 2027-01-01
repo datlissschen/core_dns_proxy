@@ -2,9 +2,13 @@ from collections.abc import Callable
 
 from config import Config, ConfigError
 from handler.AbstractDNSHandler import AbstractDNSHandler
+from handler.CacheHandler import CacheHandler
 from handler.EntryDNSHandler import EntryDNSHandler
 from handler.UpstreamHandler import UpstreamHandler
 from handler.LocalZoneHandler import LocalZoneHandler
+
+def _create_cache(config: Config) -> AbstractDNSHandler:
+    return CacheHandler()
 
 def _create_local_zone(config: Config) -> AbstractDNSHandler:
     zone = config.local_zone
@@ -15,6 +19,7 @@ def _create_upstream(config: Config) -> AbstractDNSHandler:
 
 # Name in config.toml -> function that creates the handler. New handlers are registered here.
 HANDLER_FACTORIES: dict[str, Callable[[Config], AbstractDNSHandler]] = {
+    "cache": _create_cache,
     "upstream": _create_upstream,
     "local_zone": _create_local_zone
 }

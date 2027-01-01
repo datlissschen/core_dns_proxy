@@ -66,7 +66,7 @@ def test_handler_can_be_switched_off(load):
 
 
 @pytest.mark.parametrize("names, message", [
-    ("['cache']", "Unknown handler"),
+    ("['not_a_handler']", "Unknown handler"),
     ("['upstream', 'upstream']", "more than once"),
 ])
 def test_invalid_chain_is_rejected(load, names, message):
