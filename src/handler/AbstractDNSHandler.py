@@ -50,3 +50,4 @@ class AbstractDNSHandler:
         """
         Optional hook, called when a later handler has answered (e.g. to fill the cache).
         """
+        pass
